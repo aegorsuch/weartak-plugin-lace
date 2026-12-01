@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -288,8 +289,9 @@ private fun FieldChip(label: String, value: String, placeholder: Boolean = false
 @Composable
 private fun WearTakHomeButton() {
     val ctx = LocalContext.current
-    val host = remember {
-        (listOfNotNull(HostTarget.hostPackageName) + listOf("com.aitech.weartak_civ", "com.aitech.weartak_civ.dev"))
+    val hostPackageName by HostTarget.hostPackageNames.collectAsState(initial = HostTarget.hostPackageName)
+    val host = remember(ctx, hostPackageName) {
+        (listOfNotNull(hostPackageName) + listOf("com.aitech.weartak_civ", "com.aitech.weartak_civ.dev"))
             .firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null }
     } ?: return
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
