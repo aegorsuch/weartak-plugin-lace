@@ -1,5 +1,6 @@
 package com.weartak.plugin.lace
 
+import android.os.Bundle
 import com.weartak.plugin.lace.host.LacePluginRuntime
 import com.weartak.plugin.sdk.model.PluginInitParcel
 import kotlinx.coroutines.flow.first
@@ -77,7 +78,7 @@ class HostTargetTest {
 
     private fun attachHost(packageName: String) {
         LacePluginRuntime.attachHost(
-            PluginInitParcel(packageName, 1000, "com.weartak.plugin.lace", null),
+            PluginInitParcel(packageName, 1000, "com.weartak.plugin.lace", Bundle()),
             null,
             null,
             null,
