@@ -4,6 +4,9 @@ Same model as WearTAK WearOS (`core/weartak-core/wearos-tak-civ`) and the WearTA
 template. TAK.gov (`git.tak.gov/weartak-plugins/weartak-plugin-lace`) is canonical; GitHub
 (`aegorsuch/weartak-plugin-lace`) is a mirror.
 
+This production workflow does not apply to Dev plugins. [LACE Dev](dev-build.md)
+publishes source and prereleases directly to GitHub, without TAK.gov publication.
+
 ## Pipeline
 
 | Trigger | Jobs |

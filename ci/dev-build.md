@@ -78,11 +78,12 @@ SDK inputs or dependencies change; licenses do not transfer from other plugins.
 
 ## Publication boundary
 
-TAK.gov remains canonical. Commit and push only approved, verified changes
-there first; mirror the exact source to GitHub afterward. A Dev prerelease
-must use an immutable tag identifying the actual build source, not a production
-rolling tag. Attach the verified APK, digest, corresponding source (including
-the pinned SDK source), dependency inventory, and applicable license notices.
+Dev plugins publish source and prereleases directly to GitHub, not TAK.gov.
+The TAK.gov-first workflow still applies to production releases. Push only
+approved, verified changes to the GitHub repository. A Dev prerelease must use
+an immutable tag identifying the actual build source, not a production rolling
+tag. Attach the verified APK, digest, corresponding source (including the
+pinned SDK source), dependency inventory, and applicable license notices.
 Use `WearTAK-Plugin-LACE-<version>-dev.apk` for a local Dev build asset; canonical
 pipeline builds retain the pipeline-qualified naming convention.
 
