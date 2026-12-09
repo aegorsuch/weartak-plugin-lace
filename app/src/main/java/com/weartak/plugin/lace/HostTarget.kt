@@ -10,6 +10,13 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 
 object HostTarget {
+    fun launchCandidates(attachedHost: String?): List<String> =
+        if (BuildConfig.DEV_HOST_PACKAGE.isNotEmpty()) {
+            listOf(BuildConfig.DEV_HOST_PACKAGE)
+        } else {
+            listOfNotNull(attachedHost) + listOf("com.aitech.weartak_civ", "com.aitech.weartak_civ.dev")
+        }
+
     val hostPackageName: String?
         get() = LacePluginRuntime.currentSnapshot().hostPackageName
 

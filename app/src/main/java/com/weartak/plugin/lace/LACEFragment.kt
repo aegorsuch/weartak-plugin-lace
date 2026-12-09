@@ -291,7 +291,7 @@ private fun WearTakHomeButton() {
     val ctx = LocalContext.current
     val hostPackageName by HostTarget.hostPackageNames.collectAsState(initial = HostTarget.hostPackageName)
     val host = remember(ctx, hostPackageName) {
-        (listOfNotNull(hostPackageName) + listOf("com.aitech.weartak_civ", "com.aitech.weartak_civ.dev"))
+        HostTarget.launchCandidates(hostPackageName)
             .firstOrNull { ctx.packageManager.getLaunchIntentForPackage(it) != null }
     } ?: return
     Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {

@@ -37,6 +37,9 @@ android {
         }
         base.archivesName.set("LACE-$baseVersionName-$versionCode")
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
+        manifestPlaceholders["pluginBindPermission"] = "com.weartak.plugin.permission.BIND_PLUGIN"
+        buildConfigField("String", "PLUGIN_DISPLAY_NAME", "\"LACE\"")
+        buildConfigField("String", "DEV_HOST_PACKAGE", "\"\"")
     }
 
     buildTypes {
@@ -45,6 +48,16 @@ android {
         }
         release {
             isMinifyEnabled = false
+        }
+        create("dev") {
+            initWith(getByName("release"))
+            applicationIdSuffix = ".dev"
+            versionNameSuffix = "-dev"
+            matchingFallbacks += "release"
+            signingConfig = null
+            manifestPlaceholders["pluginBindPermission"] = "com.weartak.wearos.dev.permission.BIND_PLUGIN"
+            buildConfigField("String", "PLUGIN_DISPLAY_NAME", "\"LACE Dev\"")
+            buildConfigField("String", "DEV_HOST_PACKAGE", "\"com.weartak.wearos.dev\"")
         }
     }
 
@@ -79,10 +92,12 @@ android {
 
 apply(from = rootProject.file("gradle/weartak-sideload-debug.gradle"))
 apply(from = rootProject.file("gradle/weartak-sideload-production.gradle"))
+apply(from = rootProject.file("gradle/weartak-dev-signing.gradle"))
 
 dependencies {
     debugImplementation(files("libs/weartak-plugin-sdk-debug.aar"))
     releaseImplementation(files("libs/weartak-plugin-sdk-release.aar"))
+    add("devImplementation", files("libs/weartak-plugin-sdk-release.aar"))
     implementation("androidx.core:core-ktx:1.13.1")
     implementation("androidx.appcompat:appcompat:1.7.0")
 

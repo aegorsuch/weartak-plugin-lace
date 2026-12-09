@@ -19,6 +19,19 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class HostTargetTest {
+    @Test
+    fun launchCandidates_devNeverFallsBackToProduction() {
+        val candidates = HostTarget.launchCandidates("com.weartak.wearos")
+        if (BuildConfig.BUILD_TYPE == "dev") {
+            assertEquals(listOf("com.weartak.wearos.dev"), candidates)
+        } else {
+            assertEquals(
+                listOf("com.weartak.wearos", "com.aitech.weartak_civ", "com.aitech.weartak_civ.dev"),
+                candidates,
+            )
+        }
+    }
+
     @Before
     fun setUp() {
         LacePluginRuntime.resetForTests()

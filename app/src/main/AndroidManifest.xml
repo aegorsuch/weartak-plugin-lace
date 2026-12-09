@@ -2,7 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
     <permission
-        android:name="com.weartak.plugin.permission.BIND_PLUGIN"
+        android:name="${pluginBindPermission}"
         android:protectionLevel="signature" />
 
     <uses-feature
@@ -40,7 +40,7 @@
         <service
             android:name="com.weartak.plugin.lace.host.LacePluginService"
             android:exported="true"
-            android:permission="com.weartak.plugin.permission.BIND_PLUGIN">
+            android:permission="${pluginBindPermission}">
             <intent-filter>
                 <action android:name="com.weartak.plugin.action.PLUGIN_SERVICE" />
                 <category android:name="android.intent.category.DEFAULT" />
