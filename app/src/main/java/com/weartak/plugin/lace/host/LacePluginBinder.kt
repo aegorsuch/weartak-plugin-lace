@@ -7,6 +7,7 @@ import com.weartak.plugin.sdk.aidl.IWearTakHostCallback
 import com.weartak.plugin.sdk.aidl.IWearTakPlugin
 import com.weartak.plugin.sdk.aidl.IWearTakPluginControl
 import com.weartak.plugin.sdk.v2.aidl.IWearTakPluginHostControlV2
+import com.weartak.plugin.sdk.v3.aidl.IWearTakPluginHostControlV3
 import com.weartak.plugin.sdk.binder.PluginBinderErrorReporter
 import com.weartak.plugin.sdk.binder.PluginBinderGuard
 import com.weartak.plugin.sdk.binder.PluginHostNotifier
@@ -22,6 +23,7 @@ import com.weartak.plugin.sdk.model.PluginMainUiSchemaParcel
 import com.weartak.plugin.sdk.model.PluginErrorParcel
 import com.weartak.plugin.sdk.model.PluginStatusParcel
 import com.weartak.plugin.sdk.model.SettingsSchemaParcel
+import com.weartak.plugin.sdk.pli.v1.PliDetailContractV1
 import com.weartak.plugin.sdk.validation.ContractValidationResult
 import com.weartak.plugin.sdk.validation.PluginMetadataValidator
 import com.weartak.plugin.sdk.validation.SettingsApplyValidator
@@ -29,7 +31,7 @@ import com.weartak.plugin.lace.BuildConfig
 
 /**
  * Canonical plugin binder reference: contract-first, validation-aware, minimal behavior.
- * Host startup uses [initializePluginV2] only; [initializePlugin] is a legacy no-op stub.
+ * Host startup accepts V2/V3; [initializePlugin] is a legacy no-op stub.
  */
 class LacePluginBinder(
     private val lifecycle: PluginLifecycleMachine,
@@ -100,6 +102,20 @@ class LacePluginBinder(
             logTransition(lifecycle.dispatch(PluginLifecycleEvent.INITIALIZED))
             LacePluginRuntime.updateLifecycle(lifecycle.snapshot())
         }
+    }
+
+    override fun initializePluginV3(
+        init: PluginInitParcel?,
+        pluginControl: IWearTakPluginControl?,
+        pluginControlV2: IWearTakPluginHostControlV2?,
+        pluginControlV3: IWearTakPluginHostControlV3?,
+    ) {
+        initializePluginV2(init, pluginControl, pluginControlV2)
+    }
+
+    override fun buildPliDetails(request: Bundle?): Bundle {
+        // WearTAK composes LACE from its persisted state, not this optional detail-provider API.
+        return PliDetailContractV1.providerResult(PliDetailContractV1.DISABLED, emptyList())
     }
 
     override fun startPlugin() {

@@ -12,10 +12,10 @@ The `dev` build type is a separate application, not an update to production:
 | Signing certificate SHA-256 | `a3ed63aa088d53fcd0b5e3f2dabeda4cf06775bbaa0b5d29e4d4a286a16d4830` |
 
 WearTAK Dev owns the signature-level service permission. LACE Dev does not
-declare it. Install a matching signed Dev host before using the plugin. The
-SDK Binder contract, chat dispatch policy, and Internet permission policy are
-unchanged. Separate Android package storage preserves production data; no
-settings are migrated.
+declare it. Install a matching signed Dev host before using the plugin.
+Dev uses the same saved-report Binder contract as production and does not add
+Internet permission. Separate Android package storage preserves production data;
+no settings are migrated.
 
 Debug and production release task names, package names, labels, permissions
 and signing configuration are unchanged. Standard debug is not this Dev lane.
@@ -48,12 +48,16 @@ ownership; unit tests do not establish device compatibility.
 
 ## Exact SDK inputs and licensing
 
-The initial Dev build uses unmodified SDK AARs rebuilt from public source
+Current Dev builds use the release SDK AAR built by `scripts/fetch-sdk.ps1` or
+`scripts/fetch-sdk.sh` from the canonical commit and tree in
+`scripts/sdk-source.properties`. Those scripts run both SDK unit-test variants and print
+the local AAR digests; preserve those digests with build provenance. Pinning source does
+not imply byte-identical AARs across build environments.
+
+The initial Dev build used unmodified SDK AARs rebuilt from public source
 [`fc272bd6d55483c5196f008dd6ccbe924ea0aa2f`](https://github.com/aegorsuch/weartak-plugin-sdk/tree/fc272bd6d55483c5196f008dd6ccbe924ea0aa2f).
-Build that source with JDK 17 and
-`assembleDebug testDebugUnitTest assembleRelease`, then place the debug/release
-AARs in ignored `app/libs/`. Their `classes.jar` contents were independently
-compared with the legacy SDK. Local input SHA-256 values were:
+Its `classes.jar` contents were independently compared with the legacy SDK. Historical
+local input SHA-256 values were:
 
 ```text
 debug   ce5face796e46c57001ea9de5797da917d43e94503ef03c2b252c809888a45b2
