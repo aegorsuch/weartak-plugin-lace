@@ -28,11 +28,24 @@ git -C "$tmp/sdk" remote add origin "$repo"
         token=""
     fi
     if [ -n "$token" ]; then
-        export GIT_CONFIG_COUNT=1
-        export GIT_CONFIG_KEY_0="http.${repo}.extraheader"
-        export GIT_CONFIG_VALUE_0="Authorization: Basic $(printf '%s:%s' "$username" "$token" | base64 | tr -d '\r\n')"
+        export LACE_SDK_AUTH_USER="$username"
+        export LACE_SDK_AUTH_TOKEN="$token"
+        cat > "$tmp/askpass" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+    "Username for 'https://git.tak.gov': ") printf '%s\n' "$LACE_SDK_AUTH_USER" ;;
+    "Password for 'https://${LACE_SDK_AUTH_USER}@git.tak.gov': ") printf '%s\n' "$LACE_SDK_AUTH_TOKEN" ;;
+    *) echo "Unexpected SDK authentication prompt." >&2; exit 1 ;;
+esac
+EOF
+        chmod 700 "$tmp/askpass"
+        export GIT_ASKPASS="$tmp/askpass"
+        export GIT_TERMINAL_PROMPT=0
+        export LC_ALL=C
+        git -C "$tmp/sdk" -c credential.helper= -c credential.useHttpPath=false fetch --quiet --depth 1 origin "$revision"
+    else
+        git -C "$tmp/sdk" fetch --quiet --depth 1 origin "$revision"
     fi
-    git -C "$tmp/sdk" fetch --quiet --depth 1 origin "$revision"
 )
 git -C "$tmp/sdk" checkout --quiet --detach FETCH_HEAD
 actual_revision="$(git -C "$tmp/sdk" rev-parse HEAD)"

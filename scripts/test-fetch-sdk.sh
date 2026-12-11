@@ -57,4 +57,30 @@ if TEST_MISSING_RELEASE=1 bash "$tmp/consumer/scripts/fetch-sdk.sh"; then
 fi
 test "$(cat "$tmp/consumer/app/libs/weartak-plugin-sdk-debug.aar")" = debug
 test "$(cat "$tmp/consumer/app/libs/weartak-plugin-sdk-release.aar")" = release
+mkdir -p "$tmp/bin"
+real_git="$(command -v git)"
+cat > "$tmp/bin/git" <<'EOF'
+#!/usr/bin/env bash
+set -euo pipefail
+for arg in "$@"; do
+    if [ "$arg" = fetch ]; then
+        [ "${GIT_TERMINAL_PROMPT:-}" = 0 ]
+        [ "${LC_ALL:-}" = C ]
+        [[ " $* " = *" -c credential.helper= "* ]]
+        [ "$("$GIT_ASKPASS" "Username for 'https://git.tak.gov': ")" = "$EXPECTED_USER" ]
+        [ "$("$GIT_ASKPASS" "Password for 'https://${EXPECTED_USER}@git.tak.gov': ")" = "$EXPECTED_TOKEN" ]
+        if "$GIT_ASKPASS" "Password for 'https://other.example': " >/dev/null 2>&1; then
+            echo "Credentials accepted for an unexpected host." >&2
+            exit 1
+        fi
+    fi
+done
+unset GIT_CONFIG_COUNT GIT_CONFIG_KEY_0 GIT_CONFIG_VALUE_0
+exec "$REAL_GIT" "$@"
+EOF
+chmod +x "$tmp/bin/git"
+REAL_GIT="$real_git" PATH="$tmp/bin:$PATH" CI_JOB_TOKEN=job-fixture \
+    EXPECTED_USER=gitlab-ci-token EXPECTED_TOKEN=job-fixture bash "$tmp/consumer/scripts/fetch-sdk.sh"
+REAL_GIT="$real_git" PATH="$tmp/bin:$PATH" CI_JOB_TOKEN=job-fixture SDK_READ_TOKEN=read-fixture \
+    EXPECTED_USER=oauth2 EXPECTED_TOKEN=read-fixture bash "$tmp/consumer/scripts/fetch-sdk.sh"
 echo "SDK acquisition checks passed."
