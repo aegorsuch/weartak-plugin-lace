@@ -1,26 +1,77 @@
 #!/usr/bin/env bash
-# Fetches the WearTAK plugin SDK (.aar) from the TAK.gov plugin template into app/libs.
-# Locally this uses your git.tak.gov credentials. In GitLab CI it uses SDK_READ_TOKEN
-# (read_repository) if set, otherwise CI_JOB_TOKEN (the template must allow this project).
+# Build the exact canonical SDK revision; APK signing remains the plugin's responsibility.
 set -euo pipefail
-ref="${1:-main}"
+if [ "$#" -ne 0 ]; then
+    echo "SDK revision is pinned in scripts/sdk-source.properties; no ref argument is accepted." >&2
+    exit 1
+fi
 root="$(cd "$(dirname "$0")/.." && pwd)"
-repo="git.tak.gov/weartak-plugins/weartak-plugin-template.git"
-if [ -n "${SDK_READ_TOKEN:-}" ]; then
-    url="https://oauth2:${SDK_READ_TOKEN}@${repo}"
-elif [ -n "${CI_JOB_TOKEN:-}" ]; then
-    url="https://gitlab-ci-token:${CI_JOB_TOKEN}@${repo}"
-else
-    url="https://${repo}"
+revision="$(sed -n 's/^revision=//p' "$root/scripts/sdk-source.properties")"
+tree="$(sed -n 's/^tree=//p' "$root/scripts/sdk-source.properties")"
+if ! [[ "$revision" =~ ^[0-9a-f]{40}$ && "$tree" =~ ^[0-9a-f]{40}$ ]]; then
+    echo "Invalid SDK revision or tree pin." >&2
+    exit 1
 fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-git clone --quiet --depth 1 --branch "$ref" --filter=blob:none --sparse "$url" "$tmp/t" 2>/dev/null || {
-    echo "ERROR: cannot clone ${repo} (ref ${ref}). Check git.tak.gov access; in CI set SDK_READ_TOKEN" \
-         "or allow this project in the template's CI/CD job token settings." >&2
+repo="https://git.tak.gov/weartak-plugins/weartak-plugin-sdk.git"
+git init --quiet "$tmp/sdk"
+git -C "$tmp/sdk" remote add origin "$repo"
+(
+    if [ -n "${SDK_READ_TOKEN:-}" ]; then
+        token="$SDK_READ_TOKEN"
+        username=oauth2
+    elif [ -n "${CI_JOB_TOKEN:-}" ]; then
+        token="$CI_JOB_TOKEN"
+        username=gitlab-ci-token
+    else
+        token=""
+    fi
+    if [ -n "$token" ]; then
+        export LACE_SDK_AUTH_USER="$username"
+        export LACE_SDK_AUTH_TOKEN="$token"
+        cat > "$tmp/askpass" <<'EOF'
+#!/usr/bin/env bash
+case "$1" in
+    "Username for 'https://git.tak.gov': ") printf '%s\n' "$LACE_SDK_AUTH_USER" ;;
+    "Password for 'https://${LACE_SDK_AUTH_USER}@git.tak.gov': ") printf '%s\n' "$LACE_SDK_AUTH_TOKEN" ;;
+    *) echo "Unexpected SDK authentication prompt." >&2; exit 1 ;;
+esac
+EOF
+        chmod 700 "$tmp/askpass"
+        export GIT_ASKPASS="$tmp/askpass"
+        export GIT_TERMINAL_PROMPT=0
+        export LC_ALL=C
+        git -C "$tmp/sdk" -c credential.helper= -c credential.useHttpPath=false fetch --quiet --depth 1 origin "$revision"
+    else
+        git -C "$tmp/sdk" fetch --quiet --depth 1 origin "$revision"
+    fi
+)
+git -C "$tmp/sdk" checkout --quiet --detach FETCH_HEAD
+actual_revision="$(git -C "$tmp/sdk" rev-parse HEAD)"
+actual_tree="$(git -C "$tmp/sdk" rev-parse 'HEAD^{tree}')"
+if [ "$actual_revision" != "$revision" ] || [ "$actual_tree" != "$tree" ]; then
+    echo "SDK source revision or tree does not match pin." >&2
     exit 1
-}
-git -C "$tmp/t" sparse-checkout set app/libs
+fi
+echo "Building SDK commit $actual_revision tree $actual_tree"
+(cd "$tmp/sdk" && ./gradlew --no-daemon --console=plain testDebugUnitTest testReleaseUnitTest assembleDebug assembleRelease)
+for variant in debug release; do
+    if [ ! -s "$tmp/sdk/build/outputs/aar/weartak-plugin-sdk-$variant.aar" ]; then
+        echo "SDK $variant AAR missing or empty." >&2
+        exit 1
+    fi
+done
 mkdir -p "$root/app/libs"
-cp "$tmp"/t/app/libs/weartak-plugin-sdk-*.aar "$root/app/libs/"
-ls "$root/app/libs"/*.aar
+for variant in debug release; do
+    source="$tmp/sdk/build/outputs/aar/weartak-plugin-sdk-$variant.aar"
+    destination="$root/app/libs/weartak-plugin-sdk-$variant.aar"
+    expected="$(sha256sum "$source" | cut -d ' ' -f 1)"
+    cp "$source" "$destination"
+    actual="$(sha256sum "$destination" | cut -d ' ' -f 1)"
+    if [ "$actual" != "$expected" ]; then
+        echo "SDK $variant AAR copy verification failed." >&2
+        exit 1
+    fi
+    echo "$actual  $destination"
+done

@@ -1,0 +1,44 @@
+import java.security.KeyStore
+import java.security.MessageDigest
+
+// Dedicated Dev credentials only. Never inherit debug or production signing.
+def devValues = [
+        file: System.getenv("WEARTAK_DEV_KEYSTORE_FILE"),
+        storePassword: System.getenv("WEARTAK_DEV_STORE_PASSWORD"),
+        alias: System.getenv("WEARTAK_DEV_KEY_ALIAS"),
+        keyPassword: System.getenv("WEARTAK_DEV_KEY_PASSWORD"),
+]
+def expectedCertificate = "a3ed63aa088d53fcd0b5e3f2dabeda4cf06775bbaa0b5d29e4d4a286a16d4830"
+
+if (devValues.values().every { it }) {
+    android.signingConfigs.create("weartakDev") {
+        storeFile rootProject.file(devValues.file)
+        storePassword devValues.storePassword
+        keyAlias devValues.alias
+        keyPassword devValues.keyPassword
+    }
+    android.buildTypes.getByName("dev").signingConfig = android.signingConfigs.getByName("weartakDev")
+}
+
+def verifyDevSigner = tasks.register("verifyDevSigner") {
+    doLast {
+        if (!devValues.values().every { it }) {
+            throw new GradleException("Dev builds require WEARTAK_DEV_KEYSTORE_FILE, WEARTAK_DEV_STORE_PASSWORD, WEARTAK_DEV_KEY_ALIAS and WEARTAK_DEV_KEY_PASSWORD.")
+        }
+        def keystore = KeyStore.getInstance(rootProject.file(devValues.file), devValues.storePassword.toCharArray())
+        def certificate = keystore.getCertificate(devValues.alias)
+        if (certificate == null || !keystore.isKeyEntry(devValues.alias)) {
+            throw new GradleException("Dedicated Dev signing key not found.")
+        }
+        def digest = MessageDigest.getInstance("SHA-256").digest(certificate.encoded).encodeHex().toString()
+        if (digest != expectedCertificate) {
+            throw new GradleException("Unexpected Dev signing certificate.")
+        }
+    }
+}
+
+tasks.configureEach {
+    if (name == "preDevBuild") {
+        dependsOn verifyDevSigner
+    }
+}

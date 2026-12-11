@@ -1,8 +1,16 @@
 package com.weartak.plugin.lace.host
 
 import android.os.Bundle
+import com.weartak.plugin.lace.BuildConfig
 import com.weartak.plugin.lace.LaceReport
-import com.weartak.plugin.lace.laceRemarks
+import com.weartak.plugin.lace.LaceConnectionException
+import com.weartak.plugin.lace.LaceStatus
+import com.weartak.plugin.sdk.lace.LaceContract
+import com.weartak.plugin.sdk.lace.aidl.ILaceControlV1
+import com.weartak.plugin.sdk.lace.model.LaceReportParcel
+import com.weartak.plugin.sdk.lace.model.LaceStateParcel
+import com.weartak.plugin.sdk.lace.model.LaceResultParcel
+import com.weartak.plugin.sdk.lace.model.LaceResultCode
 import com.weartak.plugin.sdk.aidl.IWearTakHostCallback
 import com.weartak.plugin.sdk.aidl.IWearTakMapLayerControl
 import com.weartak.plugin.sdk.aidl.IWearTakPluginControl
@@ -30,6 +38,7 @@ import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -39,6 +48,12 @@ import org.robolectric.Robolectric
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class LacePluginBinderTest {
+
+    private val hostPackage = if (BuildConfig.DEV_HOST_PACKAGE.isNotEmpty()) {
+        BuildConfig.DEV_HOST_PACKAGE
+    } else {
+        "com.aitech.weartak_civ"
+    }
 
     private var lifecycle: PluginLifecycleMachine? = null
     private var binder: LacePluginBinder? = null
@@ -95,29 +110,78 @@ class LacePluginBinderTest {
     }
 
     @Test
-    fun dispatchChat_requiresHostChatSupportAndSendsChatPayload() {
+    fun laceSave_requiresTypedCapabilityAndNeverDispatchesChat() {
         val (_, b) = newBinderPair()
         val control = RecordingPluginControl()
         b.registerHostCallback(RecordingHostCallback())
-        b.initializePluginV2(PluginInitParcel("com.aitech.weartak_civ", 1000, "com.weartak.plugin.lace", Bundle()), control, null)
+        b.initializePluginV2(PluginInitParcel(hostPackage, 1000, BuildConfig.APPLICATION_ID, Bundle()), control, null)
         assertTrue(LacePluginRuntime.isHostAttached())
-        assertFalse(LacePluginRuntime.hostSupportsChat())
+        try {
+            LaceHostGateway.read()
+            fail("Legacy host must require an update")
+        } catch (ex: LaceConnectionException) {
+            assertTrue(ex.message.orEmpty().contains("Update WearTAK"))
+        }
 
-        b.initializePluginV2(
-            PluginInitParcel("com.aitech.weartak_civ", 1000, "com.weartak.plugin.lace",
-                Bundle().apply { putBoolean(HOST_EXTRA_CHAT_DISPATCH_V1, true) }),
-            control, null,
+        val lace = RecordingLaceControl()
+        b.initializePluginV3(
+            PluginInitParcel(hostPackage, 1000, BuildConfig.APPLICATION_ID,
+                Bundle().apply {
+                    putBoolean(LaceContract.EXTRA_CAPABILITY, true)
+                    putBinder(LaceContract.EXTRA_CONTROL, lace)
+                }),
+            control, null, null,
         )
-        assertTrue(LacePluginRuntime.hostSupportsChat())
+        val report = LaceReport(
+            liquid = LaceStatus.YELLOW, ammo = LaceStatus.RED, casualty = LaceStatus.BLACK,
+            urgentWia = 1, priorityWia = 2, routineWia = 3, kia = 4,
+            liquidNeeds = "Water; 2L", ammoDetails = "5.56 <4>", equipmentNotes = "Radio & spare",
+        )
+        val outcome = LaceHostGateway.save(0, "save-1", report)
+        assertTrue(outcome.accepted)
+        assertEquals(report, outcome.state?.report)
+        assertEquals(report, LaceHostGateway.read().report)
+        assertFalse(LaceHostGateway.setActive(1, "off-1", false).state!!.active)
+        assertEquals(report, LaceHostGateway.read().report)
+        assertTrue(LaceHostGateway.setActive(2, "on-1", true).state!!.active)
+        assertEquals(null, LaceHostGateway.reset(3, "reset-1").state!!.report)
+        assertTrue(control.cotRequests.isEmpty())
+        b.initializePluginV2(null, control, null)
+        try {
+            LaceHostGateway.read()
+            fail("Reattaching without capability must clear the old LACE control")
+        } catch (ex: LaceConnectionException) {
+            assertTrue(ex.message.orEmpty().contains("Update WearTAK"))
+        }
+        b.shutdownPlugin()
+        try {
+            LaceHostGateway.read()
+            fail("Detached host must not remain usable")
+        } catch (ex: LaceConnectionException) {
+            assertTrue(ex.message.orEmpty().contains("not connected"))
+        }
+    }
 
-        val outcome = LacePluginRuntime.dispatchChat("lace.transmit", laceRemarks(LaceReport()))
-        assertTrue(outcome.success)
-        val req = control.cotRequests.single()
-        assertEquals("chat", req.payloadFormat)
-        assertEquals("LACE: L:GREEN A:GREEN C:GREEN E:GREEN", req.payload.getString("message"))
-        assertEquals(setOf("message", "roomUid", "roomTitle"), req.payload.keySet())
-        assertEquals("All Chat Rooms", req.payload.getString("roomUid"))
-        assertEquals("All Chat Rooms", req.payload.getString("roomTitle"))
+    @Test
+    fun laceSave_rejectsOverlongAndInvalidUnicodeNotesWithoutTruncationOrWrite() {
+        val (_, b) = newBinderPair()
+        val lace = RecordingLaceControl()
+        b.initializePluginV2(
+            PluginInitParcel(hostPackage, 1000, BuildConfig.APPLICATION_ID,
+                Bundle().apply {
+                    putBoolean(LaceContract.EXTRA_CAPABILITY, true)
+                    putBinder(LaceContract.EXTRA_CONTROL, lace)
+                }),
+            RecordingPluginControl(), null,
+        )
+        listOf("x".repeat(513), "\uD800", "bad\nnote", "bad\uFFFFnote").forEach { invalid ->
+            val reply = LaceHostGateway.save(0, "invalid", LaceReport(equipmentNotes = invalid))
+            assertFalse(reply.accepted)
+        }
+        assertEquals(null, lace.saved.report)
+        val report = LaceReport(equipmentNotes = "x".repeat(510) + "\uD83D\uDE00")
+        assertTrue(LaceHostGateway.save(0, "boundary", report).accepted)
+        assertEquals(report, LaceHostGateway.read().report)
     }
 
     @Test
@@ -325,6 +389,27 @@ class LacePluginBinderTest {
         override fun onPluginSettingsSchemaChanged() = Unit
         override fun onPluginMainUiSchemaChanged() = Unit
         override fun onSharedBufferAvailable(buffer: SharedBufferParcel?) = Unit
+    }
+
+    private class RecordingLaceControl : ILaceControlV1.Stub() {
+        var saved = LaceStateParcel(0, null, null, false, false, null)
+
+        override fun read(): LaceResultParcel = LaceResultParcel(true, LaceResultCode.OK, saved)
+
+        override fun save(expectedRevision: Long, mutationId: String, report: LaceReportParcel): LaceResultParcel {
+            saved = LaceStateParcel(expectedRevision + 1, report, 123L, true, true, mutationId)
+            return LaceResultParcel(true, LaceResultCode.OK, saved)
+        }
+
+        override fun reset(expectedRevision: Long, mutationId: String): LaceResultParcel {
+            saved = LaceStateParcel(expectedRevision + 1, null, null, false, false, mutationId)
+            return LaceResultParcel(true, LaceResultCode.OK, saved)
+        }
+
+        override fun setActive(expectedRevision: Long, mutationId: String, active: Boolean): LaceResultParcel {
+            saved = LaceStateParcel(expectedRevision + 1, saved.report, saved.savedAtEpochMillis, active, active, mutationId)
+            return LaceResultParcel(true, LaceResultCode.OK, saved)
+        }
     }
 
     private class RecordingPluginControl(

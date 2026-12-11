@@ -28,7 +28,7 @@ data class LaceReport(
     ).filter { it.second.isNotBlank() }.joinToString("; ") { "${it.first}: ${it.second.trim()}" }
 }
 
-/** LACE chat text; WearTAK supplies the sender's UID and callsign. */
+/** Human-readable LACE summary; production remarks are composed by WearTAK from the saved report. */
 fun laceRemarks(report: LaceReport): String {
     val head = "LACE: L:${report.liquid} A:${report.ammo} C:${report.casualty} E:${report.equipment}"
     val counts = with(report) { if (urgentWia + priorityWia + routineWia + kia > 0) " (WIA U:$urgentWia P:$priorityWia R:$routineWia KIA:$kia)" else "" }
