@@ -3,6 +3,11 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
+export GIT_CONFIG_GLOBAL="$tmp/gitconfig"
+export GIT_CONFIG_NOSYSTEM=1
+export GIT_ALLOW_PROTOCOL=file
+export GIT_TERMINAL_PROMPT=0
+unset GIT_CONFIG_PARAMETERS GIT_CONFIG_COUNT SDK_READ_TOKEN CI_JOB_TOKEN
 mkdir -p "$tmp/origin" "$tmp/consumer/scripts"
 git init --quiet "$tmp/origin"
 cat > "$tmp/origin/gradlew" <<'EOF'
@@ -28,7 +33,6 @@ fi
 export GIT_CONFIG_COUNT=1
 export GIT_CONFIG_KEY_0="url.file://$local_path.insteadOf"
 export GIT_CONFIG_VALUE_0="https://git.tak.gov/weartak-plugins/weartak-plugin-sdk.git"
-unset SDK_READ_TOKEN CI_JOB_TOKEN
 bash "$tmp/consumer/scripts/fetch-sdk.sh"
 test "$(cat "$tmp/consumer/app/libs/weartak-plugin-sdk-debug.aar")" = debug
 test "$(cat "$tmp/consumer/app/libs/weartak-plugin-sdk-release.aar")" = release
