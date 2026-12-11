@@ -38,7 +38,13 @@ class PluginVariantTest {
         )
         assertEquals(expectedPermission, service.permission)
         assertTrue(service.exported)
-        assertEquals(if (dev) "LACE Dev" else "LACE", context.getString(R.string.app_name))
+        val launcherLabel = if (dev) "WearTAK Plugin LACE Dev" else "WearTAK Plugin LACE"
+        val activity = context.packageManager.getActivityInfo(
+            ComponentName(context, LaceActivity::class.java), 0,
+        )
+        val pluginLabel = if (dev) "LACE Dev" else "LACE"
+        assertEquals(pluginLabel, context.applicationInfo.loadLabel(context.packageManager).toString())
+        assertEquals(launcherLabel, activity.loadLabel(context.packageManager).toString())
         assertEquals(
             if (dev) "com.weartak.plugin.lace.dev" else "com.weartak.plugin.lace",
             BuildConfig.APPLICATION_ID,
@@ -55,6 +61,6 @@ class PluginVariantTest {
         }
         assertEquals(BuildConfig.APPLICATION_ID, LacePluginBinder.DECLARED_PLUGIN_ID)
         val binder = LacePluginBinder(PluginLifecycleMachine())
-        assertEquals(BuildConfig.PLUGIN_DISPLAY_NAME, binder.getPluginInfo().displayName)
+        assertEquals(pluginLabel, binder.getPluginInfo().displayName)
     }
 }
