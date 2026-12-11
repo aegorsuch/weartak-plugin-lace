@@ -3,7 +3,14 @@ set -euo pipefail
 root="$(cd "$(dirname "$0")/.." && pwd)"
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-export GIT_CONFIG_GLOBAL="$tmp/gitconfig"
+home="$tmp/home"
+mkdir -p "$home"
+if command -v cygpath >/dev/null 2>&1; then
+    home="$(cygpath -m "$home")"
+fi
+export HOME="$home"
+export XDG_CONFIG_HOME="$home/xdg"
+export GIT_CONFIG_GLOBAL="$home/.gitconfig"
 export GIT_CONFIG_NOSYSTEM=1
 export GIT_ALLOW_PROTOCOL=file
 export GIT_TERMINAL_PROMPT=0
@@ -30,9 +37,7 @@ local_path="$tmp/origin"
 if command -v cygpath >/dev/null 2>&1; then
     local_path="/$(cygpath -m "$local_path")"
 fi
-export GIT_CONFIG_COUNT=1
-export GIT_CONFIG_KEY_0="url.file://$local_path.insteadOf"
-export GIT_CONFIG_VALUE_0="https://git.tak.gov/weartak-plugins/weartak-plugin-sdk.git"
+git config --global "url.file://$local_path.insteadOf" "https://git.tak.gov/weartak-plugins/weartak-plugin-sdk.git"
 bash "$tmp/consumer/scripts/fetch-sdk.sh"
 test "$(cat "$tmp/consumer/app/libs/weartak-plugin-sdk-debug.aar")" = debug
 test "$(cat "$tmp/consumer/app/libs/weartak-plugin-sdk-release.aar")" = release
