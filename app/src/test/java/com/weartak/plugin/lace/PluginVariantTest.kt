@@ -9,6 +9,7 @@ import com.weartak.plugin.sdk.lifecycle.PluginLifecycleMachine
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -22,6 +23,15 @@ class PluginVariantTest {
     @After
     fun tearDown() {
         LacePluginRuntime.resetForTests()
+    }
+
+    @Test
+    fun service_hasNoMenuSubtitle() {
+        val context = RuntimeEnvironment.getApplication()
+        val service = context.packageManager.getServiceInfo(
+            ComponentName(context, LacePluginService::class.java), PackageManager.GET_META_DATA,
+        )
+        assertNull(service.metaData?.getString("com.weartak.plugin.MENU_SUBTITLE"))
     }
 
     @Test
