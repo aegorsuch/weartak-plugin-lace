@@ -17,11 +17,15 @@ publishes source and prereleases directly to GitHub, without TAK.gov publication
 
 Release builds are signed with the **WearTAK production key** and the job fails unless the
 APK signer SHA-256 is `1579b600…348d`. Release WearTAK only binds plugins with the same
-signature (signature-level `BIND_PLUGIN`), so debug builds only work with WearTAK `.dev`.
+signature (signature-level `BIND_PLUGIN`). Standard debug builds are not the dedicated
+Dev variant; see [Dev builds](dev-build.md) for its package and signing requirements.
 
-The WearTAK plugin SDK is not in this repository; `scripts/fetch-sdk.sh` pulls it from
-`weartak-plugins/weartak-plugin-template` (`WEARTAK_SDK_REF`, default `main`) using
-`SDK_READ_TOKEN` if set, otherwise `CI_JOB_TOKEN`.
+The WearTAK plugin SDK is not in this repository. `scripts/fetch-sdk.sh` fetches canonical
+`weartak-plugins/weartak-plugin-sdk` at the commit and tree in `scripts/sdk-source.properties`,
+verifies both Git IDs, runs debug and release SDK unit tests, builds both AARs, and prints
+their SHA-256 digests. Source pinning does not guarantee byte-identical builds. CI requires
+SDK project read access for `SDK_READ_TOKEN` if set, otherwise `CI_JOB_TOKEN`. Configure
+the SDK project's job-token allowlist when using `CI_JOB_TOKEN`.
 
 ## Versioning
 

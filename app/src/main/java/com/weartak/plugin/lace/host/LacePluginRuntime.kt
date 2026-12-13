@@ -4,6 +4,11 @@ import android.os.Bundle
 import android.os.RemoteException
 import android.util.Log
 import com.weartak.plugin.sdk.aidl.IWearTakHostCallback
+import com.weartak.plugin.lace.LaceConnectionException
+import com.weartak.plugin.sdk.lace.LaceContract
+import com.weartak.plugin.sdk.lace.aidl.ILaceControlV1
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.asStateFlow
 import com.weartak.plugin.sdk.aidl.IWearTakMapLayerControl
 import com.weartak.plugin.sdk.aidl.IWearTakPluginControl
 import com.weartak.plugin.sdk.binder.PluginBinderErrorReporter
@@ -75,14 +80,6 @@ data class LaceActionOutcome(
     val attached: Boolean,
 )
 
-/** Host extra: WearTAK accepts `requestCotDispatch` with payload format [COT_FORMAT_CHAT]. */
-const val HOST_EXTRA_CHAT_DISPATCH_V1 = "chatDispatchV1"
-const val COT_FORMAT_CHAT = "chat"
-const val CHAT_KEY_MESSAGE = "message"
-const val CHAT_KEY_ROOM_UID = "roomUid"
-const val CHAT_KEY_ROOM_TITLE = "roomTitle"
-const val CHAT_ALL_ROOMS = "All Chat Rooms"
-
 data class HostTelemetry(val lat: Double?, val lon: Double?, val callsign: String?)
 
 fun interface LacePluginSnapshotObserver {
@@ -137,7 +134,9 @@ object LacePluginRuntime {
     private var hostUid: Int? = null
 
     @Volatile
-    private var hostSupportsChat: Boolean = false
+    private var laceControl: ILaceControlV1? = null
+    private val laceConnectionRevision = MutableStateFlow(0L)
+    val laceConnections = laceConnectionRevision.asStateFlow()
 
     @Volatile
     private var lifecycleState: PluginLifecycleState = PluginLifecycleState.BOUND
@@ -348,10 +347,13 @@ object LacePluginRuntime {
         callback: IWearTakHostCallback?,
     ) {
         synchronized(lock) {
+            val extras = init?.hostExtras
+            laceControl = if (extras?.getBoolean(LaceContract.EXTRA_CAPABILITY, false) == true) {
+                ILaceControlV1.Stub.asInterface(extras.getBinder(LaceContract.EXTRA_CONTROL))
+            } else null
             if (init != null) {
                 hostPackageName = init.hostPackageName
                 hostUid = init.hostUid
-                hostSupportsChat = init.hostExtras?.getBoolean(HOST_EXTRA_CHAT_DISPATCH_V1, false) == true
             }
             pluginControl = control
             pluginControlV2 = controlV2
@@ -360,6 +362,7 @@ object LacePluginRuntime {
             if (lastActionMessage == "waiting for host") {
                 lastActionMessage = "host attached"
             }
+            laceConnectionRevision.value++
         }
         notifyObservers()
     }
@@ -373,6 +376,8 @@ object LacePluginRuntime {
 
     fun detachHost() {
         synchronized(lock) {
+            laceControl = null
+            laceConnectionRevision.value++
             pluginControl = null
             pluginControlV2 = null
             hostCallback = null
@@ -539,6 +544,13 @@ object LacePluginRuntime {
     /** True while WearTAK core is bound and can dispatch CoT for this plugin. */
     fun isHostAttached(): Boolean = synchronized(lock) { pluginControl != null }
 
+    fun requireLaceControl(): ILaceControlV1 = synchronized(lock) {
+        laceControl ?: throw LaceConnectionException(
+            if (pluginControl == null) "WearTAK not connected. Open WearTAK and enable LACE."
+            else "Update WearTAK to save LACE in self-marker remarks.",
+        )
+    }
+
     /** Self callsign from WearTAK host settings, if the host has shared it. */
     fun hostCallsign(): String? = synchronized(lock) { hostSettings?.callsign?.takeIf { it.isNotBlank() } }
 
@@ -560,29 +572,6 @@ object LacePluginRuntime {
             Log.w(TAG, "device status failed", ex); null
         } catch (ex: RuntimeException) {
             Log.w(TAG, "device status failed", ex); null
-        }
-    }
-
-    /** True when the bound WearTAK can send plugin chat through its own chat pipeline. */
-    fun hostSupportsChat(): Boolean = synchronized(lock) { pluginControl != null && hostSupportsChat }
-
-    /**
-     * Asks WearTAK to send [message] as this watch, through WearTAK chat: the watch's UID and
-     * callsign, its chat history, and every connected transport (TAK Server, SITX, multicast, companion).
-     */
-    fun dispatchChat(actionId: String, message: String, roomUid: String = CHAT_ALL_ROOMS, roomTitle: String = roomUid): LaceActionOutcome {
-        val control = synchronized(lock) { pluginControl } ?: return notAttached(actionId, "WearTAK not connected")
-        return try {
-            control.requestCotDispatch(CotRequestParcel(COT_FORMAT_CHAT, Bundle().apply {
-                putString(CHAT_KEY_MESSAGE, message)
-                putString(CHAT_KEY_ROOM_UID, roomUid)
-                putString(CHAT_KEY_ROOM_TITLE, roomTitle)
-            }))
-            recordAction(actionId, "chat handed to WearTAK")
-        } catch (ex: RemoteException) {
-            reportActionError(actionId, "chat dispatch failed: ${ex.message ?: "remote error"}")
-        } catch (ex: RuntimeException) {
-            reportActionError(actionId, "chat dispatch failed: ${ex.message ?: "runtime error"}")
         }
     }
 
@@ -925,7 +914,8 @@ object LacePluginRuntime {
             pluginControlV2 = null
             hostPackageName = null
             hostUid = null
-            hostSupportsChat = false
+            laceControl = null
+            laceConnectionRevision.value++
             lifecycleState = PluginLifecycleState.BOUND
             hostSettings = null
             lastActionId = "idle"

@@ -13,8 +13,6 @@ variables:
   GRADLE_BUILD_LAUNCHER_TAG: "2.6.2"
   KUBERNETES_MEMORY_LIMIT: "8Gi"
   GRADLE_USER_HOME: "$CI_PROJECT_DIR/.gradle"
-  # Template ref the WearTAK plugin SDK is fetched from.
-  WEARTAK_SDK_REF: "main"
 
 cache:
   key: "weartak-plugin-gradle-protected"
@@ -69,8 +67,9 @@ unit_tests:
   stage: test
   interruptible: true
   script:
+    - bash scripts/test-fetch-sdk.sh
     - chmod +x gradlew scripts/fetch-sdk.sh
-    - scripts/fetch-sdk.sh "$WEARTAK_SDK_REF"
+    - scripts/fetch-sdk.sh
     - ./gradlew --no-daemon :app:testDebugUnitTest :app:assembleDebug
   artifacts:
     when: always
@@ -110,7 +109,7 @@ unit_tests:
     # Confirm keystore/password/alias before building.
     - keytool -list -keystore app/weartak.keystore -storepass "$RELEASE_STORE_PASSWORD" -alias "$RELEASE_KEY_ALIAS" >/dev/null
     - echo "Production signing credentials verified."
-    - scripts/fetch-sdk.sh "$WEARTAK_SDK_REF"
+    - scripts/fetch-sdk.sh
 
   script:
     - ./gradlew --no-daemon :app:assembleRelease

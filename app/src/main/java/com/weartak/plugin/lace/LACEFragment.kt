@@ -20,6 +20,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -53,12 +54,11 @@ import androidx.wear.compose.material.Scaffold
 import androidx.wear.compose.material.Text
 import androidx.wear.input.RemoteInputIntentHelper
 import com.weartak.plugin.lace.host.LacePluginRuntime
-import kotlinx.coroutines.Dispatchers
+import com.weartak.plugin.lace.host.LaceHostGateway
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.withContext
+import kotlinx.coroutines.flow.first
 
 private const val INPUT_KEY = "lace_input"
-private const val ACTION_TRANSMIT = "lace.transmit"
 
 private val Muted = Color(0xFFAAAAAA)
 private val Panel = Color(0xFF202124)
@@ -81,25 +81,25 @@ private val EQUIPMENT_LABELS = mapOf(
     LaceStatus.GREEN to "100% Ready", LaceStatus.YELLOW to "Degraded", LaceStatus.RED to "Critical Gear Down", LaceStatus.BLACK to "Mission Failure",
 )
 
-private sealed interface TxState {
-    data object Idle : TxState
-    data object Sending : TxState
-    data class Done(val ok: Boolean, val message: String) : TxState
-}
-
-/** LACE report form (Wear OS). The report is sent as WearTAK chat through WearTAK core. */
+/** Edits remain local until Save; WearTAK owns the persistent self-marker contribution. */
 @Composable
 fun LACEFragment() {
-    val ctx = LocalContext.current
     val scope = rememberCoroutineScope()
-    var report by remember { mutableStateOf(LaceReport()) }
-    var tx by remember { mutableStateOf<TxState>(TxState.Idle) }
+    val editor = remember { LaceEditor(LaceHostGateway) }
+    val state by editor.state.collectAsState()
+    val report = state.draft
+    val connection by LacePluginRuntime.laceConnections.collectAsState()
     var confirmReset by remember { mutableStateOf(false) }
+
+    LaunchedEffect(connection) {
+        editor.state.first { !it.busy }
+        editor.load()
+    }
 
     var inputCallback by remember { mutableStateOf<((String) -> Unit)?>(null) }
     val input = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { r ->
         val text = r.data?.let { RemoteInput.getResultsFromIntent(it) }?.getCharSequence(INPUT_KEY)?.toString()
-        if (text != null) inputCallback?.invoke(text.trim())
+        if (text != null) inputCallback?.invoke(text)
         inputCallback = null
     }
     val edit: (String, (String) -> Unit) -> Unit = { prompt, cb ->
@@ -110,12 +110,12 @@ fun LACEFragment() {
             input.launch(intent)
         } catch (_: ActivityNotFoundException) {
             inputCallback = null
+            editor.showError("Text input unavailable. Enable a watch keyboard and try again.")
         }
     }
 
     fun update(r: LaceReport) {
-        report = r
-        if (tx is TxState.Done) tx = TxState.Idle
+        editor.edit(r)
         confirmReset = false
     }
 
@@ -132,6 +132,19 @@ fun LACEFragment() {
             item {
                 Text("LACE REPORT", fontSize = 16.sp, fontWeight = FontWeight.Bold, color = Color.White,
                     textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth())
+            }
+            item {
+                val status = when {
+                    !state.ready -> "Reload saved LACE before saving."
+                    state.saved?.report == null -> "Not set. Save to include in self-marker remarks."
+                    state.saved?.active != true -> if (state.dirty) "Remarks off. Unsaved edits remain local."
+                        else "Remarks off. Saved report retained."
+                    state.dirty -> "Unsaved edits. Only the saved report is enabled."
+                    state.saved?.contributing == true -> "Saved in self-marker remarks."
+                    else -> "Saved. Remarks paused by WearTAK."
+                }
+                Text(status, fontSize = 12.sp, color = Muted, textAlign = TextAlign.Center,
+                    modifier = Modifier.fillMaxWidth())
             }
             item { SectionHeader("L", "Liquid", report.liquid, LIQUID_LABELS) }
             item { StatusSelector(report.liquid) { update(report.copy(liquid = it)) } }
@@ -167,20 +180,12 @@ fun LACEFragment() {
             item {
                 Chip(
                     onClick = {
-                        if (tx == TxState.Sending) return@Chip
-                        tx = TxState.Sending
-                        val snapshot = report
-                        scope.launch {
-                            val result = withContext(Dispatchers.IO) { transmit(snapshot) }
-                            if (result.ok && report == snapshot) {
-                                report = LaceReport()
-                                confirmReset = false
-                            }
-                            tx = result
-                        }
+                        confirmReset = false
+                        scope.launch { editor.save() }
                     },
+                    enabled = state.ready && !state.busy,
                     label = {
-                        Text(if (tx == TxState.Sending) "SENDING…" else "TRANSMIT REPORT",
+                        Text(if (state.busy) "WORKING..." else "SAVE",
                             fontWeight = FontWeight.Bold, fontSize = 15.sp, textAlign = TextAlign.Center,
                             modifier = Modifier.fillMaxWidth())
                     },
@@ -188,24 +193,45 @@ fun LACEFragment() {
                     modifier = Modifier.fillMaxWidth().height(56.dp).padding(top = 6.dp),
                 )
             }
-            (tx as? TxState.Done)?.let { done ->
+            if (state.message.isNotBlank()) {
                 item {
-                    Text(done.message, fontSize = 12.sp, textAlign = TextAlign.Center,
-                        color = if (done.ok) Color(0xFF81C784) else Color(0xFFEF9A9A), modifier = Modifier.fillMaxWidth())
+                    Text(state.message, fontSize = 12.sp, textAlign = TextAlign.Center,
+                        color = if (!state.error) Color(0xFF81C784) else Color(0xFFEF9A9A), modifier = Modifier.fillMaxWidth())
                 }
+            }
+            item {
+                Chip(
+                    onClick = {
+                        confirmReset = false
+                        scope.launch { editor.setActive(state.saved?.active != true) }
+                    },
+                    enabled = state.ready && !state.busy && state.saved?.report != null,
+                    label = { Text(if (state.saved?.active == true) "TURN REMARKS OFF" else "USE SAVED REPORT") },
+                    secondaryLabel = { Text("Keeps edits unsaved", fontSize = 11.sp) },
+                    colors = ChipDefaults.chipColors(backgroundColor = Panel),
+                    modifier = Modifier.fillMaxWidth(),
+                )
+            }
+            item {
+                CompactChip(
+                    onClick = { scope.launch { editor.load() } },
+                    enabled = !state.busy,
+                    label = { Text("RELOAD SAVED STATE") },
+                    colors = ChipDefaults.chipColors(backgroundColor = Panel),
+                )
             }
             item {
                 Box(Modifier.fillMaxWidth(), contentAlignment = Alignment.Center) {
                     CompactChip(
                         onClick = {
                             if (confirmReset) {
-                                report = LaceReport()
-                                tx = TxState.Idle
                                 confirmReset = false
+                                scope.launch { editor.reset() }
                             } else {
                                 confirmReset = true
                             }
                         },
+                        enabled = state.ready && !state.busy,
                         label = { Text(if (confirmReset) "Tap again to reset" else "RESET") },
                         colors = ChipDefaults.chipColors(
                             backgroundColor = if (confirmReset) Color(0xFF8E2A2A) else Color(0xFF33363B),
@@ -306,21 +332,5 @@ private fun WearTakHomeButton() {
         ) {
             Icon(painterResource(R.drawable.lace_back), contentDescription = "Back to WearTAK", tint = Color.White, modifier = Modifier.size(18.dp))
         }
-    }
-}
-
-/** Blocking; run off the main thread. */
-private fun transmit(report: LaceReport): TxState.Done {
-    if (!LacePluginRuntime.isHostAttached()) {
-        return TxState.Done(false, "WearTAK not connected. Open WearTAK and enable LACE.")
-    }
-    if (!LacePluginRuntime.hostSupportsChat()) {
-        return TxState.Done(false, "Update WearTAK to send LACE chat. Not sent.")
-    }
-    val outcome = LacePluginRuntime.dispatchChat(ACTION_TRANSMIT, laceRemarks(report))
-    return if (outcome.success) {
-        TxState.Done(true, "Sent to All Chat Rooms")
-    } else {
-        TxState.Done(false, "Send failed: ${outcome.message.removePrefix("NOT_ATTACHED: ")}")
     }
 }

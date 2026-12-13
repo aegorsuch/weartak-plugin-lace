@@ -3,15 +3,22 @@
 ## Purpose and Capabilities
 
 LACE (Liquid, Ammunition, Casualty, Equipment) report tool for WearTAK on Wear OS. Pick GREEN /
-YELLOW / RED / BLACK for each category, add WIA/KIA counts and notes, then **TRANSMIT REPORT**.
-LACE asks WearTAK core to send the report as a chat to **All Chat Rooms**
-(`requestCotDispatch` with payload format `chat`). WearTAK sends it exactly like its own chat:
-from the watch's UID and callsign, saved in the watch's chat history, and routed by WearTAK's
-dispatch policy (only the companion app when bonded; otherwise TAK Server, SITX and multicast).
-Requires a WearTAK build that advertises the `chatDispatchV1` host extra.
-There is no separate callsign to enter in LACE; WearTAK supplies the sender identity.
-After WearTAK accepts a report, the form clears for the next report. Failed sends keep
-the form intact, as do any new edits made while a report is sending.
+YELLOW / RED / BLACK for each category, add WIA/KIA counts and notes, then **SAVE**.
+WearTAK stores the complete report and includes it in outbound **self-marker CoT remarks**,
+not chat. Unsaved edits never change outbound remarks. Save activates the report and keeps
+the form populated; saved values survive reopening LACE and host restarts.
+
+**TURN REMARKS OFF** retains the saved report without contributing it; **USE SAVED REPORT**
+reactivates that saved report without saving current edits. Confirmed **RESET** clears the
+saved report and removes its contribution. Disabling LACE in WearTAK excludes its contribution.
+Failed or conflicting requests retain draft edits and show an error; ambiguous writes are
+reconciled by reading host state, never blindly replayed. **RELOAD SAVED STATE** refreshes the
+saved revision without replacing draft edits.
+
+Requires a WearTAK build advertising `laceV1` with the typed `laceControlV1` Binder.
+Older hosts show an update-required message; there is no chat fallback or false Save success.
+Each note supports up to 512 UTF-16 code units, with well-formed Unicode and no control
+characters or XML-invalid characters. Invalid notes are rejected, never truncated.
 
 Built from the [WearTAK plugin template](https://git.tak.gov/weartak-plugins/weartak-plugin-template).
 
@@ -34,8 +41,8 @@ device-validation results are not documented here.
 Pushes to `main` on git.tak.gov build a WearTAK production-signed APK and publish it to the
 GitHub mirror as **TAK.gov Forge CI/CD Pipeline Release (<version>)**; `vX.Y.Z[.B]` tags
 build official releases. Versioning and release rules match WearTAK; see
-[ci/README.md](ci/README.md). Release LACE works with release WearTAK; debug builds
-work with WearTAK `.dev`.
+[ci/README.md](ci/README.md). Production and dedicated Dev hosts require their matching
+plugin packages and signatures; see [Dev builds](ci/dev-build.md).
 
 ## Point of Contacts
 
@@ -50,8 +57,8 @@ not specified in this repository.
 
 ## Equipment Required
 
-A Wear OS watch running a compatible WearTAK host with the `chatDispatchV1` extra is
-required for report transmission. The app requires watch hardware and Android API 30
+A Wear OS watch running a compatible WearTAK host with the `laceV1` extra and
+`laceControlV1` Binder is required for saving reports. The app requires watch hardware and Android API 30
 or later (`app/src/main/AndroidManifest.xml`, `app/build.gradle.kts`).
 Release and debug host/plugin signing compatibility is described under [Releases](#releases).
 
@@ -64,8 +71,8 @@ matrix are not documented in this repository.
 
 ### WearTAK plugin SDK
 
-The WearTAK plugin SDK is not included in this repository. It is distributed to TAK.gov users through the
-plugin template. With git.tak.gov access, fetch it into `app/libs/` before building:
+The WearTAK plugin SDK is not included in this repository. With git.tak.gov access, JDK 17,
+and Android SDK platform/build tools 34, build the pinned canonical source into `app/libs/`:
 
 ```powershell
 ./scripts/fetch-sdk.ps1
@@ -75,8 +82,11 @@ plugin template. With git.tak.gov access, fetch it into `app/libs/` before build
 ./scripts/fetch-sdk.sh
 ```
 
-Both scripts sparse-clone `weartak-plugins/weartak-plugin-template` and copy
-`app/libs/weartak-plugin-sdk-{debug,release}.aar`. Pass a ref (branch or tag) to pin a version.
+Both scripts fetch the commit and tree pinned in `scripts/sdk-source.properties` from
+`weartak-plugins/weartak-plugin-sdk`, verify both Git IDs, run debug and release SDK tests,
+and build the matching AARs. They print each local output's SHA-256. Pin updates must change
+both IDs together; branch and ref overrides are not accepted. Source is pinned, but builds
+are not claimed byte-for-byte reproducible across environments.
 
 ### Build and install
 
@@ -85,7 +95,8 @@ Both scripts sparse-clone `weartak-plugins/weartak-plugin-template` and copy
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-Debug builds use the standard Android debug key so WearTAK debug builds can bind the plugin.
+Standard debug builds use the Android debug key. They are not the dedicated Dev variant
+and do not satisfy the Dev host's package and signing requirements.
 
 Dependency routing matches WearTAK core. Both plugin and library resolution try TAK.gov
 Artifactory first when credentials are available, with public repositories as fallbacks.
