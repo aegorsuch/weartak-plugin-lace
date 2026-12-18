@@ -268,10 +268,10 @@ private fun StatusSelector(selected: LaceStatus, onSelect: (LaceStatus) -> Unit)
                     .background(s.color())
                     .border(if (isSel) 3.dp else 1.dp, if (isSel) Color.White else Color(0xFF5F6368), CircleShape)
                     .clickable { onSelect(s) }
-                    .semantics { contentDescription = s.name; this.selected = isSel },
+                    .semantics { contentDescription = s.label; this.selected = isSel },
                 contentAlignment = Alignment.Center,
             ) {
-                Text(s.name.first().toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold,
+                Text(s.label.first().toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold,
                     color = if (s == LaceStatus.YELLOW) Color.Black else Color.White)
             }
         }

@@ -1,5 +1,6 @@
 package com.weartak.plugin.lace
 
+import com.weartak.plugin.lace.host.toParcel
 import org.junit.Assert.assertEquals
 import org.junit.Test
 
@@ -11,7 +12,7 @@ class LaceReportTest {
             liquidNeeds = "Water 2L", ammoDetails = "5.56 - 4 mags", equipmentNotes = "Radio down",
         )
         assertEquals(
-            "LACE: L:YELLOW A:GREEN C:GREEN E:GREEN - Liquid: Water 2L; Ammo: 5.56 - 4 mags; Equipment: Radio down",
+            "LACE: L:AMBER A:GREEN C:GREEN E:GREEN - Liquid: Water 2L; Ammo: 5.56 - 4 mags; Equipment: Radio down",
             laceRemarks(report),
         )
         assertEquals("LACE: L:GREEN A:GREEN C:GREEN E:GREEN", laceRemarks(LaceReport()))
@@ -25,5 +26,13 @@ class LaceReportTest {
     fun blankNotesAreSkippedAndTrimmed() {
         val report = LaceReport(ammoDetails = "  ", equipmentNotes = "  NVG lost  ")
         assertEquals("LACE: L:GREEN A:GREEN C:GREEN E:GREEN - Equipment: NVG lost", laceRemarks(report))
+    }
+
+    @Test
+    fun amberDisplayKeepsLegacyYellowWireValue() {
+        val report = LaceReport(liquid = LaceStatus.YELLOW)
+        assertEquals("AMBER", LaceStatus.YELLOW.label)
+        assertEquals("YELLOW", report.toParcel().liquid)
+        assertEquals("AMBER", laceRemarks(report).substringAfter("L:").substringBefore(" "))
     }
 }

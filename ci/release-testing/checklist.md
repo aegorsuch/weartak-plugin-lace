@@ -27,7 +27,7 @@ features, leave it unchecked and record **N/A** with the reason in the results.
 - [ ] **Open from WearTAK:** tapping the LACE menu item opens the LACE REPORT form;
   the small back arrow sits at the top without a large blank area and returns to WearTAK.
 - [ ] **Callsign:** no callsign entry is required in LACE; WearTAK supplies its own UID and callsign.
-- [ ] **Selectors:** each of L / A / C / E switches between GREEN, YELLOW, RED and
+- [ ] **Selectors:** each of L / A / C / E switches between GREEN, AMBER, RED and
   BLACK, and shows the matching meaning.
 - [ ] **Text and steppers:** liquid needs, ammo type/count and equipment remarks
   accept typed and voice input; WIA/KIA steppers stay between 0 and 99.

@@ -3,7 +3,7 @@
 ## Purpose and Capabilities
 
 LACE (Liquid, Ammunition, Casualty, Equipment) report tool for WearTAK on Wear OS. Pick GREEN /
-YELLOW / RED / BLACK for each category, add WIA/KIA counts and notes, then **SAVE**.
+AMBER / RED / BLACK for each category, add WIA/KIA counts and notes, then **SAVE**.
 WearTAK stores the complete report and includes it in outbound **self-marker CoT remarks**,
 not chat. Unsaved edits never change outbound remarks. Save activates the report and keeps
 the form populated; saved values survive reopening LACE and host restarts.
@@ -25,11 +25,11 @@ Built from the [WearTAK plugin template](https://git.tak.gov/weartak-plugins/wea
 ### Report format
 
 ```text
-LACE: L:YELLOW A:GREEN C:RED E:GREEN (WIA U:1 P:0 R:2 KIA:0) - Liquid: Water 2L; Ammo: 5.56 - 4 mags
+LACE: L:AMBER A:GREEN C:RED E:GREEN (WIA U:1 P:0 R:2 KIA:0) - Liquid: Water 2L; Ammo: 5.56 - 4 mags
 ```
 
 WIA/KIA counts appear when any is above zero; notes appear when filled in.
-Liquid and ammunition use GREEN >75%, YELLOW 25-75%, RED <25%, BLACK out.
+Liquid and ammunition use GREEN >75%, AMBER 25-75%, RED <25%, BLACK out.
 
 ## Status
 
