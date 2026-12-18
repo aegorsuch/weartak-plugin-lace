@@ -7,6 +7,9 @@ enum class LaceStatus(val meaning: String) {
     BLACK("Out"),
 }
 
+val LaceStatus.label: String
+    get() = if (this == LaceStatus.YELLOW) "AMBER" else name
+
 data class LaceReport(
     val liquid: LaceStatus = LaceStatus.GREEN,
     val liquidNeeds: String = "",
@@ -30,7 +33,7 @@ data class LaceReport(
 
 /** Human-readable LACE summary; production remarks are composed by WearTAK from the saved report. */
 fun laceRemarks(report: LaceReport): String {
-    val head = "LACE: L:${report.liquid} A:${report.ammo} C:${report.casualty} E:${report.equipment}"
+    val head = "LACE: L:${report.liquid.label} A:${report.ammo.label} C:${report.casualty.label} E:${report.equipment.label}"
     val counts = with(report) { if (urgentWia + priorityWia + routineWia + kia > 0) " (WIA U:$urgentWia P:$priorityWia R:$routineWia KIA:$kia)" else "" }
     val notes = report.notes()
     return if (notes.isBlank()) head + counts else "$head$counts - $notes"
