@@ -2,7 +2,7 @@ LACE Dev - third-party notices
 
 LACE and WearTAK plugin SDK/template: GPL-3.0-or-later.
 LACE source: https://github.com/aegorsuch/weartak-plugin-lace
-SDK build source: https://github.com/aegorsuch/weartak-plugin-sdk/tree/fc272bd6d55483c5196f008dd6ccbe924ea0aa2f
+SDK build source: https://github.com/aegorsuch/weartak-plugin-sdk/tree/ed442aeb33ed51e9b3a5a89f218a2d92ab796b87
 SDK license declaration: https://github.com/aegorsuch/weartak-plugin-sdk/commit/5d872045d331a3c807a117dc4301dba78456af6f
 Template: https://github.com/aegorsuch/weartak-plugin-template
 See GPL-3.0.txt. No changes were made to these SDK binaries.
