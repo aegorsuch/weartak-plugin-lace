@@ -5,7 +5,8 @@ The `dev` build type is a separate application, not an update to production:
 | Field | Dev |
 | --- | --- |
 | Package / plugin ID | `com.weartak.plugin.lace.dev` |
-| Launcher / host menu label | `LACE Dev` |
+| Launcher label | `WearTAK Plugin LACE Dev` |
+| Host menu label | `LACE Dev` |
 | Version | Production base version plus `-dev` |
 | Host / return navigation | `com.weartak.wearos.dev` only |
 | Service permission | `com.weartak.wearos.dev.permission.BIND_PLUGIN` |
@@ -37,9 +38,12 @@ are absent or the keystore certificate does not match the pinned Dev signer;
 there is no debug or production signing fallback.
 
 ```powershell
-.\gradlew.bat --no-daemon :app:testDebugUnitTest :app:testDevUnitTest :app:assembleDev
+.\gradlew.bat --no-daemon -PweartakDevVersionCode=591 :app:testDebugUnitTest :app:testDevUnitTest :app:assembleDev
 ```
 
+Replace `591` with a code greater than every previously published LACE Dev APK.
+The value is required for Dev builds and must be an integer from 591 through
+2100000000. Reusing a code for local tests is allowed; never republish it.
 The APK is under `app/build/outputs/apk/dev/`. Verify its signature with Android
 SDK `apksigner verify --print-certs`, then inspect its manifest, package, label,
 version, and digest before distributing it. Host Binder interaction and
@@ -86,10 +90,16 @@ Dev plugins publish source and prereleases directly to GitHub, not TAK.gov.
 The TAK.gov-first workflow still applies to production releases. Push only
 approved, verified changes to the GitHub repository. A Dev prerelease must use
 an immutable tag identifying the actual build source, not a production rolling
-tag. Attach the verified APK, digest, corresponding source (including the
-pinned SDK source), dependency inventory, and applicable license notices.
-Use `WearTAK-Plugin-LACE-<version>-dev.apk` for a local Dev build asset; canonical
-pipeline builds retain the pipeline-qualified naming convention.
+tag. Publish only one Dev release at a time; the check and release creation are
+not atomic across concurrent publishers. Commit and push the exact source to
+GitHub, then use `ci/publish_dev.py APK --aapt PATH --apksigner PATH`. It checks
+the APK package and signer and inspects existing release APKs, rejecting
+missing history or a versionCode that is not strictly greater. It publishes only
+the APK, with source, SDK, and build-instruction links in the release notes.
+Inspect the resulting release and APK before catalog admission. Preserve the
+bundled licenses and notices, and recheck source distribution obligations.
+If publication fails after tag creation, inspect GitHub before retrying; do not
+replace a tag or overwrite an existing asset.
 
 Do not admit the prerelease to the Dev catalog until the catalog coordinator
 confirms its exact source, identity, signature, digest, and asset URL. This lane
