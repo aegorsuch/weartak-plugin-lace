@@ -10,6 +10,9 @@ listOf("debug", "release").forEach {
     }
 }
 
+val devVersionCodeInput = providers.gradleProperty("weartakDevVersionCode").orNull
+val devVersionCode = devVersionCodeInput?.toIntOrNull()
+
 android {
     namespace = "com.weartak.plugin.lace"
     compileSdk = 35
@@ -88,6 +91,28 @@ android {
             }
         }
     }
+}
+
+androidComponents {
+    onVariants(selector().withBuildType("dev")) { variant ->
+        if (devVersionCode != null && devVersionCode in 591..2_100_000_000) {
+            variant.outputs.forEach { it.versionCode.set(devVersionCode) }
+        }
+    }
+}
+
+val verifyDevVersionCode = tasks.register("verifyDevVersionCode") {
+    doLast {
+        if (devVersionCode == null || devVersionCode !in 591..2_100_000_000) {
+            throw GradleException(
+                "Dev builds require -PweartakDevVersionCode=<integer from 591 to 2100000000>. " +
+                    "Choose a code greater than every previously published Dev APK."
+            )
+        }
+    }
+}
+tasks.matching { it.name == "preDevBuild" }.configureEach {
+    dependsOn(verifyDevVersionCode)
 }
 
 apply(from = rootProject.file("gradle/weartak-sideload-debug.gradle"))
