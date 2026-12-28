@@ -10,15 +10,18 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
@@ -258,21 +261,29 @@ private fun SectionHeader(letter: String, name: String, status: LaceStatus, labe
 
 @Composable
 private fun StatusSelector(selected: LaceStatus, onSelect: (LaceStatus) -> Unit) {
-    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
-        LaceStatus.entries.forEach { s ->
-            val isSel = s == selected
-            Box(
-                Modifier
-                    .size(36.dp)
-                    .clip(CircleShape)
-                    .background(s.color())
-                    .border(if (isSel) 3.dp else 1.dp, if (isSel) Color.White else Color(0xFF5F6368), CircleShape)
-                    .clickable { onSelect(s) }
-                    .semantics { contentDescription = s.label; this.selected = isSel },
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(s.label.first().toString(), fontSize = 13.sp, fontWeight = FontWeight.Bold,
-                    color = if (s == LaceStatus.YELLOW) Color.Black else Color.White)
+    Column(Modifier.fillMaxWidth(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        LaceStatus.entries.chunked(2).forEach { statuses ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                statuses.forEach { s ->
+                    val isSel = s == selected
+                    val shape = RoundedCornerShape(14.dp)
+                    Box(
+                        Modifier
+                            .weight(1f)
+                            .heightIn(min = 48.dp)
+                            .clip(shape)
+                            .background(s.color())
+                            .border(if (isSel) 3.dp else 1.dp, if (isSel) Color.White else Color(0xFF5F6368), shape)
+                            .clickable { onSelect(s) }
+                            .semantics { contentDescription = s.label; this.selected = isSel }
+                            .padding(horizontal = 4.dp, vertical = 6.dp),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text(s.label, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                            color = if (s == LaceStatus.YELLOW) Color.Black else Color.White,
+                            textAlign = TextAlign.Center)
+                    }
+                }
             }
         }
     }
